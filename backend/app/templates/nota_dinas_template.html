@@ -27,25 +27,25 @@
 
         .kop-container {
             display: inline-block;
+            text-align: center;
         }
 
         .kop-utama {
-            font-size: 10.67pt /* dikompensasi boost mesin x1.125 */;
+            font-size: 9.78pt /* ~11pt printed KEP/868 */;
             font-weight: normal;
-            letter-spacing: 0.2px;
+            letter-spacing: 0.1px;
             white-space: nowrap;
         }
 
         .kop-sub {
-            font-size: 10.67pt /* dikompensasi boost mesin x1.125 */;
+            font-size: 9.78pt /* ~11pt printed KEP/868 */;
             font-weight: normal;
-            letter-spacing: 0.2px;
-            padding-left: 42px;
+            letter-spacing: 0.1px;
             white-space: nowrap;
         }
 
         .kop-line {
-            border-bottom: 1.5px solid #000000;
+            border-bottom: 0.75px solid #000000;
             margin-top: 2px;
             width: 100%;
             min-width: 68mm;
@@ -73,8 +73,15 @@
         .meta-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 16px;
+            margin-bottom: 0;
             font-size: 10.67pt /* dikompensasi boost mesin x1.125 */;
+        }
+
+        .meta-divider {
+            border-bottom: 0.75px solid #000000;
+            margin-top: 6px;
+            margin-bottom: 14px;
+            width: 100%;
         }
 
         .meta-table td {
@@ -173,7 +180,8 @@
         }
 
         .ttd-nama {
-            font-weight: bold;
+            font-weight: normal;
+            text-decoration: none;
         }
     </style>
 </head>
@@ -212,6 +220,7 @@
             <td class="meta-val">{{ perihal }}</td>
         </tr>
     </table>
+    <div class="meta-divider"></div>
 
     <!-- Bagian Isi -->
     <div class="content-section">
@@ -278,11 +287,11 @@
         {% endif %}
     </div>
 
-    <!-- Bagian Bawah: Tanda Tangan & Tembusan -->
+    <!-- Bagian Bawah: Tanda Tangan & Tembusan (KEP/868 ¶1396: Tembusan sejajar baris nama pejabat) -->
     <div class="bottom-section">
         <table style="width: 100%; border-collapse: collapse;">
             <tr>
-                <td style="vertical-align: top; text-align: left; width: 45%;">
+                <td style="vertical-align: bottom; text-align: left; width: 45%; padding-bottom: 2px;">
                     {% if tembusan_list %}
                     <div class="tembusan-wrapper" style="font-size: 10.67pt /* dikompensasi boost mesin x1.125 */; line-height: 1.25;">
                         <div style="margin-bottom: 2px;">Tembusan:</div>
@@ -294,12 +303,17 @@
                     </div>
                     {% endif %}
                 </td>
-                <td style="vertical-align: top; text-align: right; width: 55%;">
+                <td style="vertical-align: bottom; text-align: right; width: 55%;">
                     <div class="ttd-container">
                         <div class="ttd-tanggal">{{ tanggal_ttd }}</div>
-                        <div class="ttd-jabatan">{{ (jabatan_pejabat or "Kadiv") + "," }}</div>
+                        {% if jenis_ttd == 'MEWAKILI' %}
+                        <div class="ttd-jabatan">a.n. {{ jabatan_pejabat or "Kepala Satuan" }}</div>
+                        <div class="ttd-jabatan">mewakili,</div>
+                        {% else %}
+                        <div class="ttd-jabatan">{{ (jabatan_pejabat or "Kepala Satuan") + "," }}</div>
+                        {% endif %}
                         <div class="ttd-space"></div>
-                        <div class="ttd-nama">{{ nama_pejabat if (nama_pejabat and nama_pejabat.endswith('.')) else (nama_pejabat + '.') }}</div>
+                        <div class="ttd-nama">{{ nama_pejabat if (nama_pejabat and nama_pejabat.endswith('.')) else ((nama_pejabat or '') + '.') }}</div>
                         {% if pangkat_pejabat %}
                         <div class="ttd-pangkat" style="font-weight: normal; font-size: 10.67pt /* dikompensasi boost mesin x1.125 */; margin-top: 1px;">{{ pangkat_pejabat }}</div>
                         {% endif %}

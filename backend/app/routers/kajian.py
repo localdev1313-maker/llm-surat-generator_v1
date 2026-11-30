@@ -170,7 +170,8 @@ async def generate_kajian(req: KajianGenerateRequest):
         }
         
         # Nama file
-        prefix = "telaahan_staf" if req.kategori == KajianCategory.TELAAHAN_STAF else f"kka_{str(req.kka_model or 'studi_kasus').lower()}"
+        kka_model_slug = (req.kka_model.value if req.kka_model else "studi_kasus").lower()
+        prefix = "telaahan_staf" if req.kategori == KajianCategory.TELAAHAN_STAF else f"kka_{kka_model_slug}"
         filename = f"{prefix}_{kajian_id}.pdf"
         output_path = settings.OUTPUT_DIR / filename
         docx_filename = f"{prefix}_{kajian_id}.docx"
@@ -278,7 +279,8 @@ async def render_kajian_pdf(req: KajianRenderPDFRequest):
             "lampiran_list": req.lampiran_list or []
         }
 
-        prefix = "telaahan_staf" if req.kategori == KajianCategory.TELAAHAN_STAF else f"kka_{str(req.kka_model or 'studi_kasus').lower()}"
+        kka_model_slug = (req.kka_model.value if req.kka_model else "studi_kasus").lower()
+        prefix = "telaahan_staf" if req.kategori == KajianCategory.TELAAHAN_STAF else f"kka_{kka_model_slug}"
         filename = f"{prefix}_{kajian_id}.pdf"
         output_path = settings.OUTPUT_DIR / filename
         docx_filename = f"{prefix}_{kajian_id}.docx"

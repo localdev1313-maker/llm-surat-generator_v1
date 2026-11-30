@@ -61,9 +61,17 @@ def default_chat_options() -> dict:
 def extract_content(response) -> str:
     """Ekstrak content dari response Ollama, support dict (0.1.x) dan object (0.2+)."""
     try:
-        return response['message']['content'].strip()
+        message = response['message']
+        content = (message.get('content') or '').strip()
+        if content:
+            return content
+        return (message.get('thinking') or '').strip()
     except (TypeError, KeyError, AttributeError):
-        return response.message.content.strip()
+        message = response.message
+        content = (message.content or '').strip()
+        if content:
+            return content
+        return (getattr(message, 'thinking', '') or '').strip()
 
 
 def chat(system_prompt: str, user_prompt: str, options: Optional[dict] = None) -> str:
@@ -81,6 +89,7 @@ def chat(system_prompt: str, user_prompt: str, options: Optional[dict] = None) -
                 {"role": "user", "content": user_prompt},
             ],
             options=options if options is not None else default_chat_options(),
+            think=False,
         )
         content = extract_content(response)
         if not content:

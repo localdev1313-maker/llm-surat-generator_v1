@@ -71,131 +71,267 @@ def _set_t_preserve(t_el, text: str) -> None:
     t_el.set(qn('xml:space'), 'preserve')
 
 
-def _fill_docx(template_path: Path, data: Dict) -> docx.Document:
-    doc = docx.Document(str(template_path))
-    paras = doc.paragraphs
+def _set_cell_border_none(cell) -> None:
+    tcPr = cell._tc.get_or_add_tcPr()
+    tcBorders = OxmlElement('w:tcBorders')
+    for edge in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+        el = OxmlElement(f'w:{edge}')
+        el.set(qn('w:val'), 'none')
+        tcBorders.append(el)
+    tcPr.append(tcBorders)
 
-    isi_list: List[str] = data.get('isi_list') or ['']
-    if not isi_list:
-        isi_list = ['']
 
-    for para in paras:
-        text = para.text
+def _set_para_bottom_border(para, sz: str = '4') -> None:
+    pPr = para._p.get_or_add_pPr()
+    pBdr = OxmlElement('w:pBdr')
+    bottom = OxmlElement('w:bottom')
+    bottom.set(qn('w:val'), 'single')
+    bottom.set(qn('w:sz'), sz)
+    bottom.set(qn('w:space'), '2')
+    bottom.set(qn('w:color'), '000000')
+    pBdr.append(bottom)
+    pPr.append(pBdr)
 
-        if text.strip().startswith('PUSAT SIBER') or text.strip().startswith('PUSAT KOMANDO') or text.strip().startswith('KOP UTAMA'):
-            _set_para_text(para, data.get('kop_utama', '') + ' ')
-            continue
 
-        if 'SATUAN BAWAH' in text:
-            lead = text[:len(text) - len(text.lstrip())]
-            _set_para_text(para, lead + data.get('kop_sub', ''))
-            continue
+def _set_cell_valign(cell, val: str = 'bottom') -> None:
+    tcPr = cell._tc.get_or_add_tcPr()
+    vAlign = OxmlElement('w:vAlign')
+    vAlign.set(qn('w:val'), val)
+    tcPr.append(vAlign)
 
-        if text.startswith('Nomor '):
-            _set_para_text(para, 'Nomor ' + data.get('nomor_surat', ''))
-            continue
 
-        if text.startswith('Kepada Yth'):
-            prefix = text[:text.rfind('\t') + 1]
-            _set_para_text(para, prefix + data.get('kepada', ''))
-            continue
+def _add_kep868_run(para, text: str, size_pt: float = 12, bold: bool = False):
+    r = para.add_run(text)
+    r.font.name = 'Arial'
+    r.font.size = Pt(size_pt)
+    r.font.bold = bold
+    r.font.underline = False
+    return r
 
-        if text.startswith('Dari\t'):
-            prefix = text[:text.rfind('\t') + 1]
-            _set_para_text(para, prefix + data.get('dari', ''))
-            continue
 
-        if text.startswith('Perihal\t'):
-            prefix = text[:text.rfind('\t') + 1]
-            _set_para_text(para, prefix + data.get('perihal', ''))
-            continue
+def _build_kep868_nota_dinas_docx(data: Dict) -> docx.Document:
+    """
+    Builder deterministik Nota Dinas 100% sesuai KEP/868/IX/2022 & Nota Dinas Dummy 002-051:
+    - A4 210x297mm; Margin T=20.3mm, R=15.2mm, B=12.7mm, L=25.4mm
+    - Arial 12pt regular, spasi tunggal (1.0), before/after 0pt
+    - Kop Arial 11pt regular rata tengah simetris + garis tunggal 0.5pt
+    - NOTA DINAS + Nomor (tanpa titik dua), Kepada Yth / Dari / Perihal + garis 0.5pt
+    - 1. Dasar: (a., b., ...), 2. dst (+ sub_poin), penutup dinamis (perhatian/periksa)
+    - Tajuk TTD kanan (tanggal, jabatan/a.n., nama tanpa garis bawah berakhiran '.', pangkat/NRP)
+    - Tembusan sejajar baris nama pejabat (KEP/868 ¶1396)
+    """
+    doc = Document()
+    sec = doc.sections[0]
+    sec.orientation = WD_ORIENT.PORTRAIT
+    sec.page_width = Mm(210)
+    sec.page_height = Mm(297)
+    sec.top_margin = Mm(20.3)
+    sec.right_margin = Mm(15.2)
+    sec.bottom_margin = Mm(12.7)
+    sec.left_margin = Mm(25.4)
 
-    # Dasar list
-    dasar_list: List[str] = data.get('dasar_list') or ['']
-    a_idx = b_idx = None
-    for i, para in enumerate(paras):
-        if para.text.startswith('a.\t'):
-            a_idx = i
-        elif para.text.startswith('b.\t'):
-            b_idx = i
+    normal = doc.styles['Normal']
+    normal.font.name = 'Arial'
+    normal.font.size = Pt(12)
+    normal.paragraph_format.line_spacing = 1.0
+    normal.paragraph_format.space_before = Pt(0)
+    normal.paragraph_format.space_after = Pt(0)
 
-    if a_idx is not None:
-        _set_labeled_para(paras[a_idx], 'a.', dasar_list[0])
+    def add_blank():
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.line_spacing = 1.0
+        return p
 
-    if b_idx is not None:
-        if len(dasar_list) == 1:
-            b_el = paras[b_idx]._p
-            prev_el = paras[b_idx - 1]._p
-            b_el.getparent().remove(prev_el)
-            b_el.getparent().remove(b_el)
-        else:
-            _set_labeled_para(paras[b_idx], 'b.', dasar_list[1])
-            empty_el = paras[b_idx - 1]._p
-            b_el = paras[b_idx]._p
-            anchor = b_el
-            for extra_idx in range(2, len(dasar_list)):
-                letter = chr(97 + extra_idx)
-                new_empty = copy.deepcopy(empty_el)
-                new_item = copy.deepcopy(b_el)
-                anchor.addnext(new_empty)
-                new_empty.addnext(new_item)
-                anchor = new_item
-                wts = _collect_wts(new_item)
-                for t in wts[2:]:
-                    t.text = ''
-                _set_t_preserve(wts[0], letter + '.')
-                _set_t_preserve(wts[1], dasar_list[extra_idx])
+    # 1. Kop Nama Badan (kiri atas, simetris rata tengah, Arial 11pt regular, garis tunggal 0.5pt)
+    kop_utama = (data.get('kop_utama') or '').strip().upper()
+    kop_sub = (data.get('kop_sub') or '').strip().upper()
+    kop_tbl = doc.add_table(rows=1, cols=2)
+    kop_tbl.autofit = False
+    for row in kop_tbl.rows:
+        for cell in row.cells:
+            _set_cell_border_none(cell)
+    kop_tbl.columns[0].width = Mm(82)
+    kop_tbl.columns[1].width = Mm(87)
+    c_kop = kop_tbl.cell(0, 0)
+    p_k1 = c_kop.paragraphs[0]
+    p_k1.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_k1.paragraph_format.line_spacing = 1.0
+    _add_kep868_run(p_k1, kop_utama, size_pt=11)
+    if kop_sub:
+        p_k2 = c_kop.add_paragraph()
+        p_k2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_k2.paragraph_format.line_spacing = 1.0
+        _add_kep868_run(p_k2, kop_sub, size_pt=11)
+        _set_para_bottom_border(p_k2, sz='4')
+    else:
+        _set_para_bottom_border(p_k1, sz='4')
 
-    # Isi
-    idx2 = idx3 = None
-    for i, para in enumerate(paras):
-        if para.text.startswith('2.\t'):
-            idx2 = i
-        elif para.text.startswith('3.\tDemikian'):
-            idx3 = i
+    add_blank()
 
-    if idx2 is not None:
-        _set_labeled_para(paras[idx2], '2.', isi_list[0])
+    # 2. Judul NOTA DINAS & Nomor (tanpa titik dua, Arial 12pt regular)
+    p_title = doc.add_paragraph()
+    p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    _add_kep868_run(p_title, 'NOTA DINAS', size_pt=12)
 
-        if len(isi_list) > 1:
-            item_el = paras[idx2]._p
-            empty_el = paras[idx2 + 1]._p
-            anchor = empty_el
-            for i in range(1, len(isi_list)):
-                new_item = copy.deepcopy(item_el)
-                new_empty = copy.deepcopy(empty_el)
-                anchor.addnext(new_item)
-                new_item.addnext(new_empty)
-                anchor = new_empty
-                wts = _collect_wts(new_item)
-                for t in wts[2:]:
-                    t.text = ''
-                _set_t_preserve(wts[0], '%d.' % (2 + i))
-                _set_t_preserve(wts[1], isi_list[i])
+    p_no = doc.add_paragraph()
+    p_no.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    nomor_val = (data.get('nomor_surat') or '').strip()
+    _add_kep868_run(p_no, f'Nomor {nomor_val}', size_pt=12)
 
-    if idx3 is not None:
-        _set_labeled_para(
-            paras[idx3],
-            '%d.' % (2 + len(isi_list)),
-            'Demikian disampaikan mohon menjadi perhatian.'
+    add_blank()
+
+    # 3. Metadata (Kepada Yth, Dari, Perihal) + garis penutup 0.5pt
+    meta_rows = [
+        ('Kepada Yth', data.get('kepada') or '-'),
+        ('Dari', data.get('dari') or '-'),
+        ('Perihal', data.get('perihal') or '-'),
+    ]
+    for idx, (label, val) in enumerate(meta_rows):
+        pm = doc.add_paragraph()
+        pm.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        pm.paragraph_format.left_indent = Mm(30.5)
+        pm.paragraph_format.first_line_indent = Mm(-30.5)
+        pm.paragraph_format.tab_stops.add_tab_stop(Mm(26))
+        pm.paragraph_format.tab_stops.add_tab_stop(Mm(30.5))
+        _add_kep868_run(pm, f'{label}\t:\t{val}', size_pt=12)
+        if idx == len(meta_rows) - 1:
+            pm.paragraph_format.space_after = Pt(4)
+            _set_para_bottom_border(pm, sz='4')
+
+    add_blank()
+
+    # 4. Poin 1: Dasar (a., b., ...)
+    p_d_head = doc.add_paragraph()
+    p_d_head.paragraph_format.left_indent = Mm(10)
+    p_d_head.paragraph_format.first_line_indent = Mm(-10)
+    p_d_head.paragraph_format.tab_stops.add_tab_stop(Mm(10))
+    _add_kep868_run(p_d_head, '1.\tDasar:', size_pt=12)
+
+    dasar_list = [d.strip() for d in (data.get('dasar_list') or []) if str(d).strip()]
+    if not dasar_list:
+        dasar_list = ['-']
+    for i, d_item in enumerate(dasar_list):
+        pd = doc.add_paragraph()
+        pd.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        pd.paragraph_format.left_indent = Mm(18)
+        pd.paragraph_format.first_line_indent = Mm(-8)
+        pd.paragraph_format.tab_stops.add_tab_stop(Mm(18))
+        letter = chr(97 + i) if i < 26 else str(i + 1)
+        _add_kep868_run(pd, f'{letter}.\t{d_item}', size_pt=12)
+
+    add_blank()
+
+    # 5. Poin 2, 3, ... Isi + Sub-Poin
+    raw_isi = data.get('isi_list') or []
+    if not raw_isi and data.get('isi_paragraf'):
+        raw_isi = [data['isi_paragraf']]
+    if not raw_isi:
+        raw_isi = ['']
+
+    for idx, item in enumerate(raw_isi):
+        teks = item.get('teks', '') if isinstance(item, dict) else (getattr(item, 'teks', None) or str(item))
+        sub_poins = item.get('sub_poin', []) if isinstance(item, dict) else (getattr(item, 'sub_poin', None) or [])
+        pi = doc.add_paragraph()
+        pi.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        pi.paragraph_format.left_indent = Mm(10)
+        pi.paragraph_format.first_line_indent = Mm(-10)
+        pi.paragraph_format.tab_stops.add_tab_stop(Mm(10))
+        _add_kep868_run(pi, f'{2 + idx}.\t{str(teks).strip()}', size_pt=12)
+
+        for j, sub in enumerate(sub_poins or []):
+            ps = doc.add_paragraph()
+            ps.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            ps.paragraph_format.left_indent = Mm(18)
+            ps.paragraph_format.first_line_indent = Mm(-8)
+            ps.paragraph_format.tab_stops.add_tab_stop(Mm(18))
+            _add_kep868_run(ps, f'{chr(97 + j)}.\t{str(sub).strip()}', size_pt=12)
+        add_blank()
+
+    # 6. Kalimat Penutup (perhatian / periksa dinamis)
+    penutup_text = (data.get('kalimat_penutup') or '').strip()
+    if not penutup_text:
+        jenis_p = str(data.get('jenis_penutup') or 'perhatian').lower()
+        penutup_text = (
+            'Demikian disampaikan mohon menjadi periksa.'
+            if jenis_p == 'periksa'
+            else 'Demikian disampaikan mohon menjadi perhatian.'
         )
+    pp = doc.add_paragraph()
+    pp.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    pp.paragraph_format.left_indent = Mm(10)
+    pp.paragraph_format.first_line_indent = Mm(-10)
+    pp.paragraph_format.tab_stops.add_tab_stop(Mm(10))
+    _add_kep868_run(pp, f'{2 + len(raw_isi)}.\t{penutup_text}', size_pt=12)
 
-    # Textboxes: tanggal & nama pejabat
-    body = doc.element.body
-    for txbx in body.iter(qn('w:txbxContent')):
-        for p in txbx.findall(qn('w:p')):
-            ts = p.findall('.//' + qn('w:t'))
-            full = ''.join(t.text or '' for t in ts)
-            if 'Jakarta,' in full and 'tanggal_ttd' in data:
-                for t in ts:
-                    t.text = ''
-                _set_t_preserve(ts[0], data['tanggal_ttd'])
-            elif 'Budi Santoso' in full and 'nama_pejabat' in data:
-                for t in ts:
-                    t.text = ''
-                _set_t_preserve(ts[0], data['nama_pejabat'] + '.')
+    add_blank()
+
+    # 7. Bagian Bawah: Tembusan (kiri sejajar baris nama pejabat) & Tanda Tangan (kanan)
+    bot_tbl = doc.add_table(rows=1, cols=2)
+    bot_tbl.autofit = False
+    bot_tbl.columns[0].width = Mm(82)
+    bot_tbl.columns[1].width = Mm(87)
+    c_left, c_right = bot_tbl.cell(0, 0), bot_tbl.cell(0, 1)
+    _set_cell_border_none(c_left)
+    _set_cell_border_none(c_right)
+    _set_cell_valign(c_left, 'bottom')
+    _set_cell_valign(c_right, 'bottom')
+
+    tembusan_list = [str(t).strip() for t in (data.get('tembusan_list') or []) if str(t).strip()]
+    if tembusan_list:
+        pt0 = c_left.paragraphs[0]
+        _add_kep868_run(pt0, 'Tembusan:', size_pt=12)
+        for ti, t_val in enumerate(tembusan_list):
+            clean_t = t_val.lstrip('0123456789. ').strip() or t_val
+            pt = c_left.add_paragraph()
+            pt.paragraph_format.left_indent = Mm(7)
+            pt.paragraph_format.first_line_indent = Mm(-7)
+            _add_kep868_run(pt, f'{ti + 1}. {clean_t}', size_pt=12)
+
+    tanggal_ttd = (data.get('tanggal_ttd') or '').strip()
+    jabatan = (data.get('jabatan_pejabat') or 'Kepala Satuan').strip()
+    jenis_ttd = str(data.get('jenis_ttd') or 'LANGSUNG').upper()
+    nama = (data.get('nama_pejabat') or '').strip()
+    if nama and not nama.endswith('.'):
+        nama += '.'
+    pangkat = (data.get('pangkat_pejabat') or '').strip()
+
+    pr0 = c_right.paragraphs[0]
+    pr0.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if tanggal_ttd:
+        _add_kep868_run(pr0, tanggal_ttd, size_pt=12)
+        pr_j = c_right.add_paragraph()
+    else:
+        pr_j = pr0
+    pr_j.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if jenis_ttd == 'MEWAKILI':
+        _add_kep868_run(pr_j, f'a.n. {jabatan}', size_pt=12)
+        pr_m = c_right.add_paragraph()
+        pr_m.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        _add_kep868_run(pr_m, 'mewakili,', size_pt=12)
+    else:
+        _add_kep868_run(pr_j, jabatan if jabatan.endswith(',') else f'{jabatan},', size_pt=12)
+
+    for _ in range(3):
+        sp = c_right.add_paragraph()
+        sp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        _add_kep868_run(sp, ' ', size_pt=12)
+
+    pr_n = c_right.add_paragraph()
+    pr_n.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    _add_kep868_run(pr_n, nama, size_pt=12, bold=False)
+
+    if pangkat:
+        pr_p = c_right.add_paragraph()
+        pr_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        _add_kep868_run(pr_p, pangkat, size_pt=12, bold=False)
 
     return doc
+
+
+def _fill_docx(template_path: Path, data: Dict) -> docx.Document:
+    return _build_kep868_nota_dinas_docx(data)
 
 
 def preprocess_html_for_docx(html: str) -> str:
@@ -283,13 +419,13 @@ def create_docx_from_html(html_content: str, output_path: Path, landscape: bool 
             section.page_width = Mm(210)
             section.page_height = Mm(297)
             section.top_margin = Mm(20.3)
-            section.right_margin = Mm(18)
+            section.right_margin = Mm(15.2)
             section.bottom_margin = Mm(12.7)
             section.left_margin = Mm(25.4)
 
     normal_style = doc.styles['Normal']
     normal_style.font.name = 'Arial'
-    normal_style.font.size = Pt(11)
+    normal_style.font.size = Pt(12)
 
     parser = HtmlToDocx()
     parser.add_html_to_document(clean_html, doc)
@@ -425,13 +561,13 @@ def create_docx_lapju(template_data: dict, output_path: Path) -> Path:
     sec1.page_width = Mm(210)
     sec1.page_height = Mm(297)
     sec1.top_margin = Mm(20.3)
-    sec1.right_margin = Mm(18)
+    sec1.right_margin = Mm(15.2)
     sec1.bottom_margin = Mm(12.7)
     sec1.left_margin = Mm(25.4)
 
     normal_style = doc.styles['Normal']
     normal_style.font.name = 'Arial'
-    normal_style.font.size = Pt(11)
+    normal_style.font.size = Pt(12)
 
     clean_p = preprocess_html_for_docx(html_p)
     parser = HtmlToDocx()
