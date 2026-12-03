@@ -188,14 +188,41 @@ async def generate_nota_dinas(request: NotaDinasRequest):
         # Cek apakah ada isi_custom_list (hasil edit user per-paragraf di editor)
         warnings = []
         if request.isi_custom_list and len(request.isi_custom_list) > 0:
+            import re
             isi_list = []
             for item in request.isi_custom_list:
                 if isinstance(item, dict):
-                    isi_list.append(item)
+                    raw_teks = str(item.get("teks", "") or "")
+                    raw_subs = list(item.get("sub_poin") or [])
                 elif hasattr(item, "teks"):
-                    isi_list.append({"teks": item.teks, "sub_poin": item.sub_poin or []})
+                    raw_teks = str(item.teks or "")
+                    raw_subs = list(item.sub_poin or [])
                 else:
-                    isi_list.append({"teks": str(item), "sub_poin": []})
+                    raw_teks = str(item or "")
+                    raw_subs = []
+
+                # Jika sub_poin belum terpisah tetapi teks mengandung baris "a. ...", "b. ...", dst.,
+                # pecah otomatis agar selalu dirender menurun sebagai sub-poin resmi KEP/868.
+                if not raw_subs and "\n" in raw_teks:
+                    lines = [ln.strip() for ln in raw_teks.replace("\r", "").split("\n") if ln.strip()]
+                    main_parts = []
+                    parsed_subs = []
+                    in_subs = False
+                    for ln in lines:
+                        if re.match(r"^(?:[a-zA-Z][\.\)]|[-*•])\s+", ln):
+                            in_subs = True
+                            clean_sub = re.sub(r"^(?:[a-zA-Z][\.\)]|[-*•])\s+", "", ln).strip()
+                            if clean_sub:
+                                parsed_subs.append(clean_sub)
+                        elif not in_subs:
+                            main_parts.append(ln)
+                        elif parsed_subs:
+                            parsed_subs[-1] = f"{parsed_subs[-1]} {ln}"
+                    if parsed_subs:
+                        raw_teks = re.sub(r"^\d+[\.\)]\s*", "", " ".join(main_parts)).strip() or "Rincian sebagai berikut:"
+                        raw_subs = parsed_subs
+
+                isi_list.append({"teks": raw_teks, "sub_poin": raw_subs})
             # isi_custom_list melewati LLM & guardrail lain — escape sebelum masuk
             # Jinja2 autoescape=False (cegah LFI/SSRF via wkhtmltopdf).
             isi_list = escape_custom_html(isi_list)
