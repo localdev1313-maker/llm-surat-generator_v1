@@ -127,6 +127,14 @@ class SuratViewModel(application: Application) : AndroidViewModel(application) {
     private val repositoryFlow = MutableStateFlow(createRepository(_serverUrl.value))
     private val repository: SuratRepository get() = repositoryFlow.value
 
+    init {
+        // Fitur login dihapus — bersihkan sisa kredensial lama bila pernah tersimpan
+        // agar request ke AI-Tunnel-Link tidak membawa header Basic Auth usang.
+        if (prefs.contains(KEY_AUTH_USER) || prefs.contains(KEY_AUTH_PASS)) {
+            prefs.edit().remove(KEY_AUTH_USER).remove(KEY_AUTH_PASS).apply()
+        }
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val archivedSurat: Flow<List<SuratEntity>> =
         repositoryFlow.flatMapLatest { it.archivedSurat }
@@ -392,21 +400,23 @@ class SuratViewModel(application: Application) : AndroidViewModel(application) {
      * melempar IllegalArgumentException → crash saat ini DAN crash-loop setiap
      * launch berikutnya. Input tidak valid ditolak dengan Toast.
      */
-    fun saveServerUrl(rawUrl: String) {
+    fun saveServerUrl(rawUrl: String, silent: Boolean = false): Boolean {
         val normalized = normalizeServerUrl(rawUrl)
         if (normalized == null) {
             _events.trySend(
                 UiEvent.ShowToast(
-                    "URL tidak valid. Gunakan format http://<alamat-server>:<port> " +
-                        "(contoh: http://192.168.1.100:8001)"
+                    "AI-Tunnel-Link tidak valid. Contoh: https://nama-tunnel.trycloudflare.com"
                 )
             )
-            return
+            return false
         }
         prefs.edit().putString(KEY_SERVER_URL, normalized).apply()
         _serverUrl.value = normalized
         repositoryFlow.value = createRepository(normalized)
-        _events.trySend(UiEvent.ShowToast("URL Server Diperbarui"))
+        if (!silent) {
+            _events.trySend(UiEvent.ShowToast("AI-Tunnel-Link disimpan"))
+        }
+        return true
     }
 
     /**
@@ -518,9 +528,17 @@ class SuratViewModel(application: Application) : AndroidViewModel(application) {
     private fun normalizeServerUrl(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty()) return null
-        val withScheme =
-            if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) "http://$trimmed"
-            else trimmed
+        val hasScheme = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        val withScheme = if (hasScheme) {
+            trimmed
+        } else {
+            val hostPart = trimmed.substringBefore("/")
+            val isLocalOrIp = hostPart.startsWith("localhost", ignoreCase = true) ||
+                hostPart.contains(":") ||
+                hostPart.all { it.isDigit() || it == '.' }
+            if (isLocalOrIp) "http://$trimmed" else "https://$trimmed"
+        }
         val validUrl = if (withScheme.endsWith("/")) withScheme else "$withScheme/"
         // toHttpUrlOrNull mengembalikan null (bukan melempar) untuk URL tidak valid.
         return if (validUrl.toHttpUrlOrNull() != null) validUrl else null

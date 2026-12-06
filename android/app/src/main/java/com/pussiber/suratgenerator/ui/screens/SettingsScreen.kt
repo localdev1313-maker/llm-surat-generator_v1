@@ -14,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pussiber.suratgenerator.ui.components.ServerTelemetryPill
 import com.pussiber.suratgenerator.ui.components.StudioSectionCard
@@ -25,18 +25,14 @@ import com.pussiber.suratgenerator.ui.theme.StudioTheme
 @Composable
 fun SettingsScreen(
     serverUrl: String,
-    authUsername: String,
     onSaveServerUrl: (String) -> Unit,
-    onSaveCredentials: (String, String) -> Unit,
     onTestConnection: (String) -> Unit,
     connectionStatus: String?,
     biometricEnabled: Boolean,
     onToggleBiometric: (Boolean) -> Unit
 ) {
     val studio = StudioTheme.colors
-    var urlInput by remember { mutableStateOf(serverUrl) }
-    var userInput by remember { mutableStateOf(authUsername) }
-    var passwordInput by remember { mutableStateOf("") }
+    var urlInput by remember(serverUrl) { mutableStateOf(serverUrl) }
 
     Column(
         modifier = Modifier
@@ -45,10 +41,10 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // ── Konfigurasi Server ──
+        // ── Konfigurasi AI-Tunnel-Link ──
         StudioSectionCard(
-            title = "Server Backend Intranet",
-            icon = Icons.Default.Dns,
+            title = "Konfigurasi AI-Tunnel-Link",
+            icon = Icons.Default.Link,
             trailing = {
                 ServerTelemetryPill(
                     connectionStatus = connectionStatus,
@@ -59,70 +55,57 @@ fun SettingsScreen(
             OutlinedTextField(
                 value = urlInput,
                 onValueChange = { urlInput = it },
-                label = { Text("URL Server Backend") },
-                placeholder = { Text("http://192.168.1.100:8001") },
+                label = { Text("AI-Tunnel-Link") },
+                placeholder = { Text("https://nama-tunnel.trycloudflare.com") },
                 textStyle = StudioMonoStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Link,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                trailingIcon = {
+                    if (urlInput.isNotEmpty()) {
+                        IconButton(onClick = { urlInput = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Bersihkan tautan")
+                        }
+                    }
+                },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Done
+                ),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (!urlInput.trim().startsWith("https://", ignoreCase = true)) {
-                Surface(
-                    color = studio.brassSoft,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, studio.brassBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.WarningAmber,
-                            contentDescription = null,
-                            tint = studio.brass,
-                            modifier = Modifier
-                                .padding(top = 1.dp)
-                                .size(18.dp)
-                        )
-                        Text(
-                            text = "Koneksi HTTP tanpa enkripsi: kredensial dan isi naskah dapat disadap di jaringan bersama. Gunakan HTTPS / Cloudflare Tunnel untuk keamanan penuh.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = studio.brass
-                        )
-                    }
-                }
+            OutlinedButton(
+                onClick = { onTestConnection(urlInput) },
+                enabled = urlInput.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, studio.borderStrong),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+            ) {
+                Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("AI-Tunnel-Link Test Connection", fontWeight = FontWeight.SemiBold)
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Button(
+                onClick = { onSaveServerUrl(urlInput) },
+                enabled = urlInput.isNotBlank(),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
             ) {
-                Button(
-                    onClick = { onSaveServerUrl(urlInput) },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                ) {
-                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Simpan URL")
-                }
-                OutlinedButton(
-                    onClick = { onTestConnection(urlInput) },
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, studio.borderStrong),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                ) {
-                    Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Tes Koneksi")
-                }
+                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Simpan AI-Tunnel-Link", fontWeight = FontWeight.SemiBold)
             }
 
             if (connectionStatus != null) {
@@ -134,54 +117,9 @@ fun SettingsScreen(
             }
         }
 
-        // ── Kredensial Basic Auth ──
+        // ── Kunci Biometrik Perangkat (Opsional) ──
         StudioSectionCard(
-            title = "Kredensial Server (Basic Auth)",
-            icon = Icons.Default.Key
-        ) {
-            Text(
-                text = "Dilampirkan otomatis ke setiap request. Kosongkan bila server tidak mengaktifkan autentikasi.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            OutlinedTextField(
-                value = userInput,
-                onValueChange = { userInput = it },
-                label = { Text("Username") },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = passwordInput,
-                onValueChange = { passwordInput = it },
-                label = { Text(if (passwordInput.isBlank()) "Password (tidak berubah bila kosong)" else "Password") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Button(
-                onClick = { onSaveCredentials(userInput, passwordInput) },
-                enabled = userInput.isNotBlank(),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-            ) {
-                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Simpan Kredensial")
-            }
-        }
-
-        // ── Kunci Biometrik ──
-        StudioSectionCard(
-            title = "Keamanan & Akses Biometrik",
+            title = "Keamanan Perangkat Lokal",
             icon = Icons.Default.Fingerprint
         ) {
             Row(
@@ -197,7 +135,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Meminta verifikasi sidik jari, wajah, atau PIN perangkat sebelum masuk arsip naskah.",
+                        text = "Meminta sidik jari, wajah, atau PIN HP sebelum membuka arsip lokal.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,15 +53,13 @@ fun HomeScreen(
     onDraftDismiss: () -> Unit,
     onDraftTextChange: (String) -> Unit,
     serverUrl: String,
-    authUsername: String,
     onSaveServerUrl: (String) -> Unit,
-    onSaveCredentials: (String, String) -> Unit,
     onTestConnection: (String) -> Unit,
     connectionStatus: String?,
     isLoading: Boolean,
     biometricEnabled: Boolean,
     onToggleBiometric: (Boolean) -> Unit,
-    onLogout: () -> Unit
+    onOpenTunnelSetup: () -> Unit
 ) {
     val studio = StudioTheme.colors
     var selectedSection by remember { mutableIntStateOf(0) } // 0: Studio, 1: Arsip, 2: Pengaturan
@@ -105,7 +102,7 @@ fun HomeScreen(
                     archiveCount = suratList.size,
                     connectionStatus = connectionStatus,
                     onPingServer = { onTestConnection(serverUrl) },
-                    onLogout = onLogout
+                    onOpenTunnelSetup = onOpenTunnelSetup
                 )
 
                 // ── ZONE 2: CENTER WORKSPACE ──
@@ -226,9 +223,7 @@ fun HomeScreen(
                                 )
                                 else -> SettingsScreen(
                                     serverUrl = serverUrl,
-                                    authUsername = authUsername,
                                     onSaveServerUrl = onSaveServerUrl,
-                                    onSaveCredentials = onSaveCredentials,
                                     onTestConnection = onTestConnection,
                                     connectionStatus = connectionStatus,
                                     biometricEnabled = biometricEnabled,
@@ -336,12 +331,12 @@ fun HomeScreen(
                                         }
                                     }
                                     IconButton(
-                                        onClick = onLogout,
+                                        onClick = onOpenTunnelSetup,
                                         modifier = Modifier.size(38.dp)
                                     ) {
                                         Icon(
-                                            Icons.AutoMirrored.Filled.Logout,
-                                            contentDescription = "Keluar",
+                                            Icons.Default.Link,
+                                            contentDescription = "Atur AI-Tunnel-Link",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -454,9 +449,7 @@ fun HomeScreen(
                             )
                             else -> SettingsScreen(
                                 serverUrl = serverUrl,
-                                authUsername = authUsername,
                                 onSaveServerUrl = onSaveServerUrl,
-                                onSaveCredentials = onSaveCredentials,
                                 onTestConnection = onTestConnection,
                                 connectionStatus = connectionStatus,
                                 biometricEnabled = biometricEnabled,
@@ -545,7 +538,7 @@ private fun StudioLeftRail(
     archiveCount: Int,
     connectionStatus: String?,
     onPingServer: () -> Unit,
-    onLogout: () -> Unit
+    onOpenTunnelSetup: () -> Unit
 ) {
     val studio = StudioTheme.colors
     Row(modifier = Modifier.fillMaxHeight()) {
@@ -666,12 +659,12 @@ private fun StudioLeftRail(
                     onClick = onPingServer
                 )
                 IconButton(
-                    onClick = onLogout,
+                    onClick = onOpenTunnelSetup,
                     modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Filled.Logout,
-                        contentDescription = "Keluar",
+                        Icons.Default.Link,
+                        contentDescription = "Atur AI-Tunnel-Link",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )

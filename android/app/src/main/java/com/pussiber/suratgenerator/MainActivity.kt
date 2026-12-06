@@ -85,32 +85,26 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
-                    NavHost(navController = navController, startDestination = "login") {
-                        composable("login") {
+                    NavHost(navController = navController, startDestination = "tunnel_setup") {
+                        composable("tunnel_setup") {
                             LoginScreen(
                                 serverUrl = serverUrl,
+                                connectionStatus = connectionStatus,
                                 onSaveServerUrl = viewModel::saveServerUrl,
-                                onLogin = { username, password, onResult ->
-                                    viewModel.login(username, password, onResult)
-                                },
-                                onLoginSuccess = {
+                                onTestConnection = viewModel::testConnection,
+                                onContinue = {
                                     viewModel.setBiometricUnlocked(!biometricEnabled)
                                     navController.navigate("home") {
-                                        popUpTo("login") { inclusive = true }
+                                        popUpTo("tunnel_setup") { inclusive = true }
                                     }
                                 }
                             )
                         }
                         composable("home") {
                             if (biometricEnabled && !biometricUnlocked) {
-                                // TIDAK ada tombol pintas nonaktif di sini — mematikan kunci
-                                // hanya lewat Pengaturan SETELAH lolos verifikasi; kalau tidak,
-                                // siapa pun yang memegang perangkat bisa membuka arsip.
                                 BiometricLockScreen(
                                     onUnlocked = { viewModel.setBiometricUnlocked(true) },
                                     onDisableLock = {
-                                        // Jalur pemulihan OTOMATIS untuk perangkat tanpa kunci
-                                        // layar sama sekali (tidak ada yang bisa diverifikasi).
                                         viewModel.setBiometricEnabled(false)
                                         viewModel.setBiometricUnlocked(true)
                                     }
@@ -118,8 +112,8 @@ class MainActivity : FragmentActivity() {
                             } else {
                                 HomeScreen(
                                     suratList = suratList,
-                                    onLogout = {
-                                        navController.navigate("login") {
+                                    onOpenTunnelSetup = {
+                                        navController.navigate("tunnel_setup") {
                                             popUpTo("home") { inclusive = true }
                                         }
                                     },
@@ -137,9 +131,7 @@ class MainActivity : FragmentActivity() {
                                     onDraftDismiss = viewModel::dismissDraft,
                                     onDraftTextChange = viewModel::updateDraftText,
                                     serverUrl = serverUrl,
-                                    authUsername = viewModel.getStoredUsername(),
-                                    onSaveServerUrl = viewModel::saveServerUrl,
-                                    onSaveCredentials = viewModel::updateCredentials,
+                                    onSaveServerUrl = { viewModel.saveServerUrl(it) },
                                     onTestConnection = viewModel::testConnection,
                                     connectionStatus = connectionStatus,
                                     isLoading = isLoading,
